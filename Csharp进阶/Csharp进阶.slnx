@@ -1,8 +1,11 @@
 <Solution>
   <Project Path="Arraylist/Arraylist.csproj" />
   <Project Path="HashTable/HashTable.csproj" Id="8db42196-f3a2-4b79-86a4-677623718b91" />
+  <Project Path="lambda表达式/lambda表达式.csproj" Id="c10dc07b-e2b0-408d-a408-7edf2547f47f" />
   <Project Path="Queues/Queues.csproj" />
   <Project Path="Stacks/Stacks.csproj" />
+  <Project Path="事件/事件.csproj" Id="03bbf75a-c706-4416-84f2-2191f45c7943" />
+  <Project Path="匿名函数/匿名函数.csproj" Id="cb88db06-3808-40dc-9490-6080c1918d99" />
   <Project Path="委托/委托.csproj" Id="fd3b0eb0-2b53-42cb-b171-e0f4119a3286" />
   <Project Path="常用泛型数据结构类LinkedList/常用泛型数据结构类LinkedList.csproj" Id="7c6aa803-fdeb-4e97-a6a6-efa3ad720d9b" />
   <Project Path="常用泛型数据结构类_List/常用泛型数据结构类_List.csproj" Id="ace22dc0-dba8-4860-8e0d-1c2860fa5adb" />

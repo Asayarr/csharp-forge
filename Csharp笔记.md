@@ -2154,6 +2154,202 @@ Func<int, int> funInt2 = Fun2;    // 一个 int 参数，返回 int
 
 > **适用场景**：委托常用于回调（把"做完事后要执行的方法"传给函数）、事件、以及解耦（调用方不需要知道具体方法是谁）。日常开发优先用系统委托 `Action` / `Func`，不必自己声明。
 
+### 9.3 匿名函数
+
+**概念：**
+
+不需要命名的方法，直接用 `delegate` 关键字定义函数体，赋给委托。适合一次性使用的简单逻辑。
+
+```csharp
+// 1. 无参无返回值
+Action a = delegate ()
+{
+    Console.WriteLine("匿名函数逻辑");
+};
+a();
+
+// 2. 有参数
+Action<int, string> b = delegate (int i, string str)
+{
+    Console.WriteLine(i);
+    Console.WriteLine(str);
+};
+b(10, "Hello, World!");
+
+// 3. 有返回值
+Func<int, int, int> c = delegate (int x, int y)
+{
+    return x + y;
+};
+int result = c(5, 10);   // 15
+```
+
+**作为函数参数或返回值：**
+
+```csharp
+class Test
+{
+    public Action action;
+
+    // 作为参数：处理完自己的逻辑后调用传入的函数
+    public void Dosomething(int a, Action fun)
+    {
+        Console.WriteLine(a);
+        fun();
+    }
+
+    // 作为返回值
+    public Action GetFun()
+    {
+        return delegate ()
+        {
+            Console.WriteLine("返回的匿名函数");
+        };
+    }
+}
+
+Test t = new Test();
+t.Dosomething(100, delegate () { Console.WriteLine("随参数传入的匿名函数"); });
+
+Action ac = t.GetFun();
+ac();
+```
+
+**注意：匿名函数没有名字，无法单独移除：**
+
+```csharp
+Action ac2 = delegate () { Console.WriteLine("匿名函数1"); };
+ac2 += delegate () { Console.WriteLine("匿名函数2"); };
+ac2();          // 输出 1 和 2
+
+// ac2 -= delegate() {...};  // 无法移除某个具体的匿名函数（没有引用）
+```
+
+### 9.4 lambda 表达式
+
+**概念：**
+
+匿名函数的简写形式，用 `=>`（读作"goes to"）连接参数和函数体。语法：`(参数) => { 函数体 }`。lambda 本质上还是匿名函数，只是写法更简洁。
+
+**三种形态：**
+
+```csharp
+// 1. 无参无返回：() => 语句 或 () => { 语句块 }
+Action a_lambda = () => { Console.WriteLine("匿名函数逻辑"); };
+
+// 2. 有参：参数类型可以省略（Action/Func 已指明类型）
+Action<int, string> b_lambda = (i, str) =>
+{
+    Console.WriteLine(i);
+    Console.WriteLine(str);
+};
+
+// 3. 有返回值：单行表达式直接写，省略 return、分号、大括号
+Func<int, int, int> c_lambda = (x, y) => x + y;   // 等价于 delegate(int x,int y){return x+y;}
+```
+
+**匿名函数 vs lambda 对照：**
+
+```csharp
+// 匿名函数写法
+Action a1 = delegate () { Console.WriteLine("逻辑"); };
+Func<int, int, int> f1 = delegate (int x, int y) { return x + y; };
+
+// 同样功能的 lambda（更简洁）
+Action a2 = () => Console.WriteLine("逻辑");
+Func<int, int, int> f2 = (x, y) => x + y;
+```
+
+**作为参数传入：**
+
+```csharp
+t.Dosomething(100, () => Console.WriteLine("随参数传入的Lambda"));
+```
+
+**注意：lambda 也无法单独移除（每次写都是新对象）：**
+
+```csharp
+Action ac2 = () => Console.WriteLine("1");
+ac2 += () => Console.WriteLine("2");
+
+ac2 -= () => Console.WriteLine("1");   // 无效！又创建了一个新对象，不是原来那个
+ac2();    // 依然输出 1 和 2
+```
+
+> lambda 是日常开发中最常用的委托写法，重点掌握 `(参数) => 表达式/语句块` 的简写形式。
+
+### 9.5 事件（event）
+
+**概念：**
+
+事件是**委托的封装**（事件是委托的一个实例）。声明语法：`访问修饰符 event 委托类型 委托变量名`。
+
+```csharp
+class Test
+{
+    // 委托成员变量：用于存储函数
+    public Action myFun;
+
+    // 事件成员变量：用于存储函数
+    public event Action myEvent;
+
+    public Test()
+    {
+        // 委托和事件在类的内部用法完全一样
+        myFun = TestFun;
+        myFun += TestFun;
+        myFun -= TestFun;
+        myFun();          // 直接调用
+        myFun = null;     // 清空
+
+        myEvent = TestFun;
+        myEvent += TestFun;
+        myEvent -= TestFun;
+        myEvent();        // 直接调用
+        myEvent = null;   // 清空
+    }
+
+    public void TestFun() { Console.WriteLine("TestFun"); }
+
+    // 在类的内部封装事件的调用
+    public void DoEvent()
+    {
+        if (myEvent != null)
+        {
+            myEvent();
+        }
+    }
+}
+```
+
+**事件与委托的区别（核心）：**
+
+| | 委托字段（`public Action`） | 事件（`public event Action`） |
+|---|------|------|
+| **类外直接赋值** | 可以 `t.myFun = null` | 编译报错，不能赋值 |
+| **类外增减** | 可以 `+=` / `-=` | 可以 `+=` / `-=` |
+| **类外直接调用** | 可以 `t.myFun()` | 编译报错，只能类内部调用 |
+
+```csharp
+Test t = new Test();
+
+// 委托：类外可以直接赋值、增减、调用
+t.myFun = null;
+t.myFun = TestFun;
+t.myFun += TestFun;
+t.myFun -= TestFun;
+t.myFun();              // OK
+
+// 事件：
+// t.myEvent = null;    // 编译错误：不能直接赋值
+t.myEvent += TestFun;   // OK：可以增减
+t.myEvent -= TestFun;   // OK：可以增减
+// t.myEvent();         // 编译错误：不能直接调用（只能在类内部调用）
+t.DoEvent();            // 通过类的方法触发事件
+```
+
+> **为什么要用事件**：委托字段完全公开，外部可以随意 `= null` 清空或直接调用，不安全；事件只允许外部 `+=`/`-=`（注册/注销），不允许赋值和直接触发，防止外部破坏。事件的触发权保留在类内部（通过公开方法触发），体现了封装思想。
+
 ---
 
 ## 十、泛型
