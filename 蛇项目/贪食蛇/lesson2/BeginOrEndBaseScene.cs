@@ -9,6 +9,7 @@ namespace 贪食蛇
         protected int nowSelIndex = 0;
         protected string title;
         protected string choiceOne;
+        protected string score;
 
         public abstract void OnConfirm();
 
@@ -25,6 +26,13 @@ namespace 贪食蛇
             Console.SetCursorPosition(Game.w / 2 - 4, 10);
             Console.ForegroundColor = nowSelIndex == 1 ? ConsoleColor.Red : ConsoleColor.White;
             Console.Write("结束游戏");
+            // 结束场景额外在标题下方显示本局得分
+            if (this is EndScene)
+            {
+                Console.SetCursorPosition(Game.w / 2 - score.Length, 6);
+                Console.ForegroundColor = ConsoleColor.White;
+                Console.Write(score);
+            }
             // 处理输入
             switch (Console.ReadKey(true).Key)
             {

@@ -138,14 +138,19 @@ namespace 贪食蛇
             return false;
         }
 
-        public void CheckEatFood(Food food)
+        // 吃到食物返回 true（GameScene 据此加一分）
+        public bool CheckEatFood(Food food)
         {
             if (bodys[0].pos == food.pos)
             {
                 food.RandomPos(this);
 
                 AddBody();
+
+                return true;
             }
+
+            return false;
         }
 
         //长身体

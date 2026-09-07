@@ -46,8 +46,9 @@ dotnet run --project 贪食蛇
 | `D` | 蛇向右移动 |
 
 规则：
-- 吃到食物（青色 `※`）蛇身增长一节
-- 撞墙或撞到自己身体则游戏结束，切换到结束界面
+- 吃到食物（青色 `※`）蛇身增长一节，**得分 +1**
+- 得分实时显示在屏幕最底行（黄色 `得分：N`）
+- 撞墙或撞到自己身体则游戏结束，结束界面会显示本局最终得分
 - 不能 180° 掉头（如正在向右时不能直接按左）
 
 
@@ -182,6 +183,7 @@ class Snake : IDraw
 
 - 居中绘制标题（`title`）
 - 居中绘制第一选项（`choiceOne`）+ 固定第二选项"结束游戏"
+- 若当前场景是结束场景（`this is EndScene`），在标题下方居中绘制得分行（`score` 字段）
 - 红/白高亮当前选中项（`nowSelIndex`）
 - 上下键切换选中项（带边界限制）
 - Enter/J 键触发 `OnConfirm()`（**模板方法**，由子类实现）
@@ -194,6 +196,8 @@ class Snake : IDraw
 
 ### EndScene.cs — 结束界面
 
+构造函数中配置 `score = "得分：" + GameScene.score`（其余显示由基类统一绘制）。
+
 `OnConfirm()` 逻辑：
 - 选中"回到开始界面" → `Game.ChangeScene(E_SceneType.Start)`
 - 选中"结束游戏" → `Environment.Exit(0)`
@@ -204,13 +208,18 @@ class Snake : IDraw
 
 ```
 updateIndex % 4444 == 0 时执行一帧：
-  1. map.Draw()           — 绘制墙壁
-  2. food.Draw()          — 绘制食物
-  3. snake.Move()         — 蛇移动
-  4. snake.Draw()         — 绘制蛇
-  5. snake.CheckEnd(map)  — 碰撞检测，撞墙/撞身则切换到 End 场景
-  6. snake.CheckEatFood() — 检测是否吃到食物
+  1. map.Draw()            — 绘制墙壁
+  2. food.Draw()           — 绘制食物
+  3. snake.Move()          — 蛇移动
+  4. snake.Draw()          — 绘制蛇
+  5. snake.CheckEnd(map)   — 先做死亡判定，撞墙/撞身则切换到 End 场景
+  6. 没死才执行：CheckEatFood()（返回 true 则 GameScene.score +1）+ DrawScore() 实时刷新得分
 ```
+
+得分存储与传递：`GameScene.score` 是 `static` 字段，因为场景切换时
+`Game.ChangeScene()` 会 `new` 出全新的场景对象，普通实例字段到不了
+`EndScene`，所以用静态字段在游戏场景和结束场景之间共享；
+`GameScene` 构造函数里把它归零，保证新开一局从 0 分开始。
 
 帧率控制：`updateIndex % 4444` 是简单的忙等分频。每约 4444 次循环执行一帧（在循环内同时检测键盘输入）。
 
@@ -269,8 +278,8 @@ walls = new Wall[Game.w + (Game.h - 3) * 2]
 | `ChangeDir(dir)` | 改方向，过滤同方向和 180° 反转 |
 | `CheckEnd(map)` | 检测是否撞墙（遍历 walls）+ 检测是否撞自己（遍历 bodys[1..]） |
 | `CheckSamePos(p)` | 检测给定位置是否与蛇身任意节点重叠 |
-| `CheckEatFood(food)` | 蛇头与食物重叠 → 食物重新随机 + 蛇增长 |
-| `AddBody()` | 在尾部追加一节蛇身（私有方法） |
+| `CheckEatFood(food)` | 蛇头与食物重叠 → 食物重新随机 + 蛇增长，**返回是否吃到（供加分区判断）** |
+| `AddBody()` | 在尾部最后一节的位置补一节蛇身（私有方法） |
 
 
 ## 关键算法
