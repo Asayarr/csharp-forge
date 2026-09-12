@@ -2599,6 +2599,60 @@ class ConstrainedBox<T> where T : new()
 
 > **记忆口诀**：`struct` 管值类型，`class` 管引用类型，`new()` 管能构造，基类/接口管继承关系。约束让泛型代码从"什么都能装"变成"符合条件的才能装"。
 
+### 10.6 协变与逆变
+
+**概念：**
+
+协变和逆变描述**泛型委托之间**的转换关系，用 `out` / `in` 修饰泛型参数实现，是"父子类替换"规则在泛型上的延伸。
+
+| 修饰符 | 名称 | 含义 | 限制 |
+|--------|------|------|------|
+| `out T` | **协变** | 父类泛型可以装子类泛型 | 只能作为**返回值** |
+| `in T` | **逆变** | 子类泛型可以装父类泛型 | 只能作为**参数** |
+
+```csharp
+// 用 out 修饰的泛型：只能作为返回值（协变）
+delegate T TestOut<out T>();
+
+// 用 in 修饰的泛型：只能作为参数（逆变）
+delegate void TestIn<in T>(T t);
+
+class Father { }
+class Son : Father { }
+```
+
+**协变（父子类替换思路）：**
+
+父类泛型总能被子类泛型替换——`TestOut<Son>` 可以赋给 `TestOut<Father>`。
+
+```csharp
+TestOut<Son> os = () =>
+{
+    return new Son();
+};
+
+// 协变：子类泛型 → 父类泛型
+TestOut<Father> of = os;
+Father f = of();     // 实际调用的是 os 里装的函数（返回 Son，Son is Father）
+```
+
+**逆变（父类替换子类）：**
+
+子类泛型总能被父类泛型替换——`TestIn<Father>` 可以赋给 `TestIn<Son>`。
+
+```csharp
+TestIn<Father> iF = (value) =>
+{
+    // 处理 Father
+};
+
+// 逆变：父类泛型 → 子类泛型
+TestIn<Son> iS = iF;
+iS(new Son());       // 实际调用的是 iF 里装的函数（Son 能当 Father 用）
+```
+
+> **记忆**：`out` 协变——出口（返回值）方向，子类泛型给父类泛型用；`in` 逆变——入口（参数）方向，父类泛型给子类泛型用。日常开发少手写，但 .NET 自带的 `Func<out TResult>`、`Action<in T>` 就是靠它实现的。
+
 ---
 
 ## 十一、集合
@@ -2860,7 +2914,106 @@ foreach (int item in list)              // foreach 遍历
     Console.WriteLine(item);
 ```
 
-#### 11.2.II List\<T\> vs ArrayList
+#### 11.2.II List\<T\> 排序
+
+`List<T>` 提供 `Sort()` 方法排序。根据元素类型，有三种排序方式。
+
+**方式1：基本类型直接 Sort（自带比较规则）**
+
+`int`、`string` 等基本类型已实现比较接口，直接调用即可。
+
+```csharp
+List<int> list = new List<int>();
+list.Add(6);
+list.Add(3);
+list.Add(4);
+list.Add(1);
+
+list.Sort();          // 升序排序 → 1, 3, 4, 6
+```
+
+> `ArrayList` 也有 `Sort()` 方法，用法相同。
+
+**方式2：自定义类实现 IComparable\<T\> 接口**
+
+自定义类默认无法比较，让它实现 `IComparable<T>` 接口的 `CompareTo` 方法，定义比较规则。
+
+```csharp
+public class Person : IComparable<Person>
+{
+    public string Name { get; set; }
+    public int Age { get; set; }
+
+    public Person(string name, int age)
+    {
+        Name = name;
+        Age = age;
+    }
+
+    // 返回值规则：
+    // 小于 0 → 放在前面
+    // 大于 0 → 放在后面
+    // 等于 0 → 位置不变
+    public int CompareTo(Person other)
+    {
+        if (this.Age > other.Age)
+            return 1;
+        else if (this.Age == other.Age)
+            return 0;
+        else
+            return -1;
+    }
+
+    public override string ToString()
+    {
+        return $"{Name} ({Age}岁)";
+    }
+}
+
+// 使用
+List<Person> people = new List<Person>();
+people.Add(new Person("张三", 25));
+people.Add(new Person("李四", 30));
+people.Add(new Person("王五", 20));
+
+Console.WriteLine("排序前：" + string.Join(", ", people));
+people.Sort();      // 按 Age 升序
+Console.WriteLine("排序后：" + string.Join(", ", people));
+// 输出：王五 (20岁), 张三 (25岁), 李四 (30岁)
+```
+
+**方式3：Sort 传委托 / lambda（临时指定比较规则）**
+
+不想改类的定义，或想临时用另一种规则排序时，给 `Sort` 传一个比较函数。
+
+```csharp
+class ShopItem
+{
+    public int id;
+    public ShopItem(int id) { this.id = id; }
+}
+
+List<ShopItem> shopItems = new List<ShopItem>();
+shopItems.Add(new ShopItem(3));
+shopItems.Add(new ShopItem(1));
+shopItems.Add(new ShopItem(2));
+
+// 用 lambda 传比较规则
+shopItems.Sort((s1, s2) => s1.id.CompareTo(s2.id));      // 升序
+
+// 不用 CompareTo，直接三目运算符比较
+shopItems.Sort((s1, s2) => { return s1.id > s2.id ? 1 : -1; });
+```
+
+**三种方式对比：**
+
+| 方式 | 适用场景 |
+|------|----------|
+| 直接 `Sort()` | `int`/`string` 等基本类型 |
+| 实现 `IComparable<T>` | 自定义类有"默认比较规则"（长期固定） |
+| 传委托 / lambda | 临时指定规则，或同一类型需要多种排序方式 |
+
+#### 11.2.III List\<T\> vs ArrayList
 
 
 | | `List<T>`（泛型） | `ArrayList`（非泛型） |
@@ -2884,7 +3037,7 @@ int a = list[0];              // 直接得到 int，无需强转
 
 > 日常开发优先用 `List<T>`。后续的 `Dictionary<K,V>`（键值对）、`Queue<T>`（队列）、`Stack<T>`（栈）也都是对应非泛型版本的泛型替代品。
 
-#### 11.2.III Dictionary\<K, V\>（泛型键值对）
+#### 11.2.IV Dictionary\<K, V\>（泛型键值对）
 
 
 `Dictionary<K, V>` 是 `Hashtable` 的泛型版本，以**键值对**存储，**key 唯一、value 可重复**。声明时指定 key 和 value 的类型，无需装箱拆箱和强转。
@@ -2938,7 +3091,7 @@ foreach (KeyValuePair<int, string> item in dictionary)
 
 > `Dictionary<K,V>` 与 `Hashtable` 的关系，等同于 `List<T>` 与 `ArrayList`：前者类型安全、无装箱、性能更好，日常开发优先用泛型版。
 
-#### 11.2.IV LinkedList\<T\>（双向链表）
+#### 11.2.V LinkedList\<T\>（双向链表）
 
 
 **概念与原理：**
@@ -3068,7 +3221,7 @@ while (node != null)
 
 > **选择原则**：需要下标访问、频繁查改 → `List<T>`；频繁在头部/中间插入删除 → `LinkedList<T>`。
 
-#### 11.2.V 泛型 Stack\<T\>
+#### 11.2.VI 泛型 Stack\<T\>
 
 **概念与原理：**
 
@@ -3114,7 +3267,7 @@ stack.Count;                    // 2
 
 > 栈的典型场景：撤销操作（Ctrl+Z 的记录栈）、函数调用栈、浏览器的后退历史。
 
-#### 11.2.VI 泛型 Queue\<T\>
+#### 11.2.VII 泛型 Queue\<T\>
 
 **概念与原理：**
 
@@ -3325,3 +3478,100 @@ while (node != null)
 ```
 
 > **总结**：频繁查改用数组（List\<T\>），频繁中间增删用链表（LinkedList\<T\>，但 .NET 自带的 LinkedList\<T\> 是双向链表）。
+
+---
+
+## 十三、多线程
+
+**概念：**
+
+进程是一个应用程序（程序运行时占用的内存等资源）；**线程**是进程中的执行单元，一个进程可以包含多个线程。多线程让多个任务"同时"执行（并发）。需 `using System.Threading;`。
+
+### 13.1 Thread 的基本用法
+
+**四步：声明 → 启动 → 设置后台 → 关闭**
+
+```csharp
+using System.Threading;
+
+static bool isRunning = true;
+
+static void Main(string[] args)
+{
+    // 1. 声明一个新线程（传入要执行的函数）
+    Thread t = new Thread(NewThreadLogic);
+
+    // 2. 启动线程
+    t.Start();
+
+    // 3. 设置为后台线程
+    // （主线程结束时，后台线程会自动结束；前台线程会阻止程序退出）
+    t.IsBackground = true;
+
+    // 4. 关闭线程 —— 用 bool 标识控制死循环退出
+    Console.ReadKey();
+    isRunning = false;      // 通知子线程停止循环
+}
+
+static void NewThreadLogic()
+{
+    while (isRunning)       // 循环受标识控制，置 false 后自然结束
+    {
+        Console.WriteLine("新开线程逻辑");
+    }
+}
+```
+
+> 关闭线程的两种方式：① 用 bool 标识控制死循环退出（推荐）；② `t.Abort()`（**已废弃**，.NET Core 及以后版本不支持）。
+
+**线程休眠：**
+
+```csharp
+Thread.Sleep(1000);      // 让当前线程暂停 1000 毫秒
+```
+
+### 13.2 线程共享数据与 lock 加锁
+
+**问题：** 多个线程使用的内存是**共享的**（都属于同一进程），同时访问同一资源会产生逻辑顺序的差错（竞态条件）。
+
+**解决：** 用 `lock` 加锁，保证同一时间只有一个线程执行锁内代码。
+
+```csharp
+static object obj = new object();      // 锁对象（必须是引用类型）
+
+// 子线程
+static void NewThreadLogic()
+{
+    while (isRunning)
+    {
+        lock (obj)                     // 加锁：同一时刻只允许一个线程进入
+        {
+            Console.SetCursorPosition(10, 5);
+            Console.ForegroundColor = ConsoleColor.Yellow;
+            Console.Write("■");
+        }
+    }
+}
+
+// 主线程
+while (true)
+{
+    lock (obj)                         // 用同一个锁对象，两个线程互斥
+    {
+        Console.SetCursorPosition(0, 1);
+        Console.ForegroundColor = ConsoleColor.Red;
+        Console.Write("●");
+    }
+}
+```
+
+**lock 的要点：**
+
+| 要点 | 说明 |
+|------|------|
+| **锁对象类型** | 必须是引用类型（通常 `new object()`） |
+| **锁对象一致** | 多个线程必须锁**同一个对象**才能互斥 |
+| **作用** | 保证锁内代码块不被多个线程同时执行 |
+| **注意** | 锁内代码应尽量简短，避免长时间占用导致其他线程等待 |
+
+> **适用场景**：多线程同时修改同一个集合、同一个文件、同一份数据时。锁的代价是性能（线程要排队），所以只锁必要的代码块。
