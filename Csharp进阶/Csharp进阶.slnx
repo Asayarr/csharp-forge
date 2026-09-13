@@ -17,4 +17,5 @@
   <Project Path="泛型栈和队列/泛型栈和队列.csproj" Id="bec8b4e3-e420-4a6a-918e-0fcea9ddbead" />
   <Project Path="泛型约束/泛型约束.csproj" Id="c758628b-5b0a-42a2-b379-56a68c8af029" />
   <Project Path="顺序存储和链式存储/顺序存储和链式存储.csproj" Id="f40722f1-0740-450f-aab0-c3204a4d24a5" />
+  <Project Path="预处理指令/预处理指令.csproj" Id="23a88b02-e47e-48b2-bd8f-0624d7cd5334" />
 </Solution>

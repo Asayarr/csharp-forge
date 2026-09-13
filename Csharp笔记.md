@@ -2350,6 +2350,68 @@ t.DoEvent();            // 通过类的方法触发事件
 
 > **为什么要用事件**：委托字段完全公开，外部可以随意 `= null` 清空或直接调用，不安全；事件只允许外部 `+=`/`-=`（注册/注销），不允许赋值和直接触发，防止外部破坏。事件的触发权保留在类内部（通过公开方法触发），体现了封装思想。
 
+### 9.6 预处理指令
+
+**概念：**
+
+预处理指令是**以 `#` 开头**的指令，在**编译期**（而非运行时）生效，用于控制哪些代码参与编译。`#region` 折叠代码块也是预处理指令。
+
+**1. `#define` / `#undef`（定义 / 取消符号）**
+
+```csharp
+#define Unity4
+#define Unity5
+#define Unity2017
+#define Unity2019
+#undef Unity4            // 取消定义（必须在所有代码之前）
+
+#define IOS
+```
+
+> `#define` / `#undef` 必须写在**文件最开头**（所有 `using` 之前），作用范围是整个文件。
+
+**2. `#if` / `#elif` / `#else` / `#endif`（条件编译）**
+
+和 `if / else if / else` 类似，但作用于编译期，可用来**判断当前编译环境**（平台、版本）。支持逻辑或 `||` 和逻辑与 `&&`。
+
+```csharp
+#if Unity4
+    Console.WriteLine("版本为Unity4");
+#elif Unity2017 || Unity2019        // 逻辑或：满足任一即可
+    Console.WriteLine("版本为Unity2017或Unity2019");
+#else
+    Console.WriteLine("其他版本");
+#endif
+```
+
+**3. `#warning` / `#error`（编译警告 / 错误）**
+
+```csharp
+#warning 这个版本不合法      // 编译时输出警告（仍能编译通过）
+#error 这个版本不合法        // 编译时直接报错（编译失败）
+```
+
+**4. `#region` / `#endregion`（折叠代码块）**
+
+```csharp
+#region 折叠区域说明
+// 这里一大段代码可以在 IDE 中折叠起来
+#endregion
+```
+
+**指令汇总：**
+
+| 指令 | 作用 |
+|------|------|
+| `#define 符号` | 定义符号 |
+| `#undef 符号` | 取消符号定义 |
+| `#if` / `#elif` / `#else` / `#endif` | 条件编译（按符号决定编译哪段代码） |
+| `#warning` | 编译期警告 |
+| `#error` | 编译期错误 |
+| `#region` / `#endregion` | 折叠代码块（仅 IDE 显示用） |
+
+> **典型用途**：同一份代码在多个平台/版本上编译时，用条件编译屏蔽不兼容的代码（例如 Unity 不同版本 API 差异、iOS/Android 平台差异代码）。
+
 ---
 
 ## 十、泛型
