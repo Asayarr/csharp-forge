@@ -3397,6 +3397,135 @@ int b = stack2.Pop();
 
 > 日常开发直接用泛型版本 `Stack<T>` / `Queue<T>`。
 
+### 11.3 迭代器
+
+**概念：**
+
+迭代器是**让自定义类型支持 `foreach` 遍历**的机制。`foreach` 之所以能遍历集合，是因为目标实现了 `IEnumerable` 接口（提供迭代器）。迭代器本质是"能逐个取出元素的对象"。
+
+相关接口：
+
+| 接口 | 作用 | 成员 |
+|------|------|------|
+| `IEnumerable` | 表示"可被遍历"（非泛型） | `GetEnumerator()` |
+| `IEnumerator` | 迭代器本身（非泛型） | `Current`、`MoveNext()`、`Reset()` |
+| `IEnumerable<T>` | 泛型版（类型安全） | `GetEnumerator()` |
+| `IEnumerator<T>` | 泛型迭代器 | `Current`、`MoveNext()`、`Dispose()` |
+
+**方式1：手写迭代器（实现两个接口）**
+
+```csharp
+using System.Collections;
+
+public class Week : IEnumerable
+{
+    private readonly string[] _days = { "周一", "周二", "周三", "周四", "周五", "周六", "周日" };
+
+    // 返回迭代器对象
+    public IEnumerator GetEnumerator() => new WeekEnumerator(_days);
+
+    // 迭代器：负责"一个个吐元素"
+    private class WeekEnumerator : IEnumerator
+    {
+        private readonly string[] _days;
+        private int _index = -1;                 // 从 -1 开始（还没指向任何元素）
+
+        public WeekEnumerator(string[] days) => _days = days;
+
+        public object Current => _days[_index];  // 当前元素
+
+        public bool MoveNext()
+        {
+            _index++;                            // 先往后移
+            return _index < _days.Length;        // 是否还在范围内
+        }
+
+        public void Reset() => _index = -1;      // 重置
+    }
+}
+
+// 使用：实现了 IEnumerable 就能 foreach
+foreach (var d in new Week())
+    Console.Write(d + " ");
+```
+
+**方式2：`yield return`（推荐，编译器自动生成迭代器）**
+
+不用手写 `IEnumerator` 类，用 `yield return` 逐个"吐出"元素，剩余工作由编译器完成。
+
+```csharp
+public class Week2 : IEnumerable
+{
+    private readonly string[] _days = { "周一", "周二", "周三", "周四", "周五", "周六", "周日" };
+
+    public IEnumerator GetEnumerator()
+    {
+        foreach (var day in _days)
+            yield return day;      // 吐出一个元素，然后"暂停"在这里
+    }
+}
+```
+
+**方式3：泛型迭代器 `IEnumerable<T>`**
+
+```csharp
+public class NumberBag : IEnumerable<int>
+{
+    public IEnumerator<int> GetEnumerator()
+    {
+        yield return 10;
+        yield return 20;
+        yield return 30;
+    }
+
+    // 非泛型接口也要实现（转调泛型版）
+    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
+foreach (int n in new NumberBag())
+    Console.Write(n + " ");      // 10 20 30
+```
+
+**迭代器方法（惰性求值）：**
+
+迭代器方法返回 `IEnumerable<T>`，元素**按需产生**（用到才计算），而不是一次性全部生成。
+
+```csharp
+public static class Utils
+{
+    public static IEnumerable<int> Evens(int max)
+    {
+        for (int i = 0; i <= max; i += 2)
+        {
+            Console.WriteLine($"  (正在产生 {i})");
+            yield return i;         // 每取一个才产生一个
+        }
+    }
+}
+
+// 使用：注意打印顺序 —— "正在产生"和"取到"交替出现，说明是按需产生
+Console.WriteLine("开始 foreach:");
+foreach (int n in Utils.Evens(10))
+{
+    Console.WriteLine($"  取到 {n}");
+    if (n == 4) { Console.WriteLine("  提前 break"); break; }   // 后面的元素根本不产生
+}
+```
+
+**手动使用迭代器：**
+
+`foreach` 是语法糖，底层就是反复调 `MoveNext()` + 取 `Current`。
+
+```csharp
+IEnumerator<int> e = Utils.Evens(4).GetEnumerator();
+while (e.MoveNext())
+    Console.WriteLine($"  MoveNext -> {e.Current}");
+```
+
+> **惰性求值的好处**：只取需要的元素（如上例 break 后剩余元素不产生），处理大数据或无限序列时非常有用。
+>
+> **手写 vs `yield return`**：手写需要自己实现 `Current`/`MoveNext`/`Reset`（理解原理用）；实际开发一律用 `yield return`（编译器生成，简洁不易错）。
+
 
 ---
 
@@ -3637,3 +3766,368 @@ while (true)
 | **注意** | 锁内代码应尽量简短，避免长时间占用导致其他线程等待 |
 
 > **适用场景**：多线程同时修改同一个集合、同一个文件、同一份数据时。锁的代价是性能（线程要排队），所以只锁必要的代码块。
+
+---
+
+## 十四、反射
+
+**概念：**
+
+反射（Reflection）是程序在**运行时**获取类型信息、动态创建对象、调用方法、访问字段的机制。核心是 `Type` 类——它描述了一个类型的所有信息（成员、构造函数、字段、方法等）。需 `using System.Reflection;`。
+
+**什么时候用**：需要在运行时才能确定类型（插件加载、配置驱动、序列化框架、Unity 的 Inspector 面板等）。
+
+### 14.1 Type 类
+
+**获取 Type 的三种方式：**
+
+```csharp
+// 方式1：通过对象获取
+int a = 42;
+Type type = a.GetType();
+Console.WriteLine(type);              // System.Int32
+
+// 方式2：通过类名获取（编译期已知类型）
+Type type2 = typeof(int);
+Console.WriteLine(type2);             // System.Int32
+
+// 方式3：通过完整类名字符串获取（类名必须包含命名空间）
+Type type3 = Type.GetType("System.Int32");
+Console.WriteLine(type3);             // System.Int32
+```
+
+**获取所在程序集：**
+
+```csharp
+Console.WriteLine(type.Assembly);     // System.Private.CoreLib, Version=...
+```
+
+**获取类中的所有公共成员：**
+
+```csharp
+Type t = typeof(Test);
+
+MemberInfo[] infos = t.GetMembers();     // 字段、属性、方法、构造函数等全部成员
+for (int i = 0; i < infos.Length; i++)
+    Console.WriteLine(infos[i]);
+```
+
+**获取并调用构造函数：**
+
+```csharp
+// 列出所有公共构造函数
+ConstructorInfo[] ctors = t.GetConstructors();
+for (int i = 0; i < ctors.Length; i++)
+    Console.WriteLine(ctors[i]);
+
+// 得到无参构造并执行（没有参数传 null）
+ConstructorInfo info = t.GetConstructor(new Type[0]);
+Test obj = info.Invoke(null) as Test;
+
+// 得到有参构造（按参数类型数组匹配）
+ConstructorInfo info2 = t.GetConstructor(new Type[] { typeof(int) });
+obj = info2.Invoke(new object[] { 2 }) as Test;
+
+ConstructorInfo info3 = t.GetConstructor(new Type[] { typeof(int), typeof(string) });
+obj = info3.Invoke(new object[] { 4, "4444444444" }) as Test;
+```
+
+**获取并读写字段：**
+
+```csharp
+// 列出所有公共字段
+FieldInfo[] fieldInfos = t.GetFields();
+
+// 得到指定字段
+FieldInfo infoJ = t.GetField("j");
+
+Test test = new Test();
+test.j = 100;
+
+// 读字段值
+Console.WriteLine(infoJ.GetValue(test));    // 100
+
+// 写字段值
+infoJ.SetValue(test, 200);
+Console.WriteLine(infoJ.GetValue(test));    // 200
+```
+
+**获取并调用方法：**
+
+```csharp
+// 列出所有公共方法
+MethodInfo[] methods = TestType.GetMethods();
+
+// 得到指定方法（方法名 + 参数类型数组，用于区分重载）
+MethodInfo methodInfo = TestType.GetMethod("Speak", new Type[] { typeof(string) });
+
+// 调用：第一个参数是"哪个对象执行这个方法"（实例方法传对象，静态方法传 null）
+string str = "Hello World";
+object result = methodInfo.Invoke(obj, new object[] { str });
+
+// 静态方法：第一个参数传 null；私有方法要用 BindingFlags 指定
+MethodInfo methodInfo2 = TestType.GetMethod("SpeakStatic",
+    BindingFlags.NonPublic | BindingFlags.Static);
+methodInfo2.Invoke(null, null);
+```
+
+**成员类与常用方法汇总：**
+
+| 类 | 通过 Type 获取 | 常用操作 |
+|----|---------------|----------|
+| `ConstructorInfo` | `GetConstructor(Type[])` | `Invoke(参数)` 创建对象 |
+| `FieldInfo` | `GetField("名字")` | `GetValue(对象)` / `SetValue(对象, 值)` |
+| `MethodInfo` | `GetMethod("名字", Type[])` | `Invoke(对象, 参数)` 调用方法 |
+| `MemberInfo` | `GetMembers()` | 遍历所有成员信息 |
+
+> **BindingFlags**：默认只能拿到 `public` 成员。要访问 `private` / `static` 成员，需要传 `BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance` 等标志。
+
+### 14.2 Assembly 和 Activator
+
+**Assembly（程序集）：**
+
+程序集是 .NET 的部署单元（`.dll` / `.exe`）。反射可以加载程序集并扫描其中的类型。
+
+```csharp
+// 当前正在执行的程序集
+Assembly cur = Assembly.GetExecutingAssembly();
+
+// 调用方所在的程序集
+Assembly calling = Assembly.GetCallingAssembly();
+
+// 按名字加载已加载到内存的某个程序集
+Assembly asm = Assembly.Load("System.Text.Json");
+
+// 从文件路径加载（不推荐：会产生重复加载问题）
+Assembly byPath = Assembly.LoadFrom(@"D:\...\List排序.dll");
+
+// 程序集信息
+Console.WriteLine(asm.FullName);      // 名字 + 版本 + 区域
+Console.WriteLine(asm.Location);      // dll 的实际路径
+
+// 列举程序集里所有类型（插件扫描的核心用法）
+foreach (Type t in asm.GetTypes())
+    Console.WriteLine(t.FullName);
+
+// 按名字拿一个类型
+Type? personType = asm.GetType("ReflectionDemo.Person");
+
+// 读取程序集级别的特性
+var attrs = asm.GetCustomAttributes();
+```
+
+**Activator（动态创建对象）：**
+
+`Activator.CreateInstance` 是"用反射创建对象"的简化写法，不用自己找 `ConstructorInfo`。
+
+```csharp
+Type test = typeof(Test);
+
+// 1. 无参构造
+Test obj = Activator.CreateInstance(test) as Test;
+
+// 2. 有参构造（参数直接跟在后面）
+obj = Activator.CreateInstance(test, 99) as Test;
+
+obj = Activator.CreateInstance(test, 55, "Hello") as Test;
+```
+
+**Activator vs ConstructorInfo：**
+
+| | `Activator.CreateInstance` | `ConstructorInfo.Invoke` |
+|---|------|------|
+| **写法** | 简洁，参数直接传 | 需要先按参数类型找到构造函数 |
+| **适用** | 简单场景、参数类型明确 | 需要指定/筛选具体构造函数时 |
+
+> **反射的代价**：反射绕过了编译期检查，性能比直接调用慢，且写错名字要运行时才报错。日常开发优先直接调用，只在"运行时才确定类型"的场景（插件、框架、工具）使用。
+
+---
+
+## 十五、特性（Attribute）
+
+**概念：**
+
+- **注释**是给人看的
+- **特性**是给**编译器**看的
+
+特性用 `[特性名(参数)]` 的语法贴在类、方法、属性、字段等上面，编译后**保留在 dll 的元数据**里，可以用**反射**在运行时读取。特性本质是"标签"，它**不改变方法的行为**，只是给编译器/框架提供额外信息。
+
+### 15.1 内置特性
+
+**`Obsolete`（标记过时）：**
+
+```csharp
+public class Demo
+{
+    [Obsolete("OldMethod 已废弃，请改用 NewMethod")]
+    public void OldMethod()
+    {
+        Console.WriteLine("OldMethod 执行了（特性不影响它运行）");
+    }
+
+    public void NewMethod()
+    {
+        Console.WriteLine("NewMethod 执行了");
+    }
+
+    // 第二个参数 error: true → 直接编译报错，不只是警告
+    //[Obsolete("彻底删除了", error: true)]
+    //public void Removed() { }
+}
+
+// 调用时编译器产生警告：warning CS0618 ... 但仍能编译、运行！
+Demo d = new Demo();
+d.OldMethod();
+```
+
+| 写法 | 效果 |
+|------|------|
+| `[Obsolete("说明")]` | 调用时产生**编译警告** |
+| `[Obsolete("说明", true)]` | 调用时直接**编译错误**（彻底禁用） |
+
+**`Conditional`（条件编译）：**
+
+只有定义了指定符号，方法调用才会被编译进去（配合 `#define`，见 9.6 预处理指令）。
+
+```csharp
+#define SHOW_DEBUG
+
+[Conditional("SHOW_DEBUG")]
+public void DebugLog(string message)
+{
+    Console.WriteLine(message);
+}
+
+// 定义了 SHOW_DEBUG → 该调用会被编译
+d.DebugLog("123");
+
+// 如果注释掉 #define SHOW_DEBUG，则所有 d.DebugLog(...) 调用会被编译器忽略
+```
+
+> 典型用途：调试日志。发布版本不定义 `SHOW_DEBUG`，所有调试日志调用自动消失，不需要手工删代码，也没有性能开销。
+
+**`DebuggerDisplay`（调试器显示格式）：**
+
+```csharp
+[DebuggerDisplay("学生 {Name}，年龄 {Age}，分数 {Score}")]
+public class Student
+{
+    public string Name { get; set; } = "小明";
+    public int Age { get; set; } = 20;
+    public double Score { get; set; } = 95.5;
+}
+```
+
+> 在 Visual Studio 调试时，鼠标悬停该对象显示的是 `学生 小明，年龄 20，分数 95.5`，而不是默认的类型名。程序运行时看不到效果（只在调试器里生效）。
+
+**其他常见内置特性：**
+
+| 特性 | 用途 |
+|------|------|
+| `[Obsolete]` | 标记成员过时 |
+| `[Conditional("符号")]` | 条件编译方法调用 |
+| `[DebuggerDisplay("...")]` | 调试器中的显示格式 |
+| `[CallerMemberName]` | 参数自动填充调用方方法名 |
+| `[Serializable]` | 标记可序列化 |
+| `[Test]` / `[TestMethod]` | 单元测试框架标记测试方法 |
+
+### 15.2 自定义特性
+
+自定义特性就是一个**继承 `System.Attribute` 的类**，类名约定以 `Attribute` 结尾（使用时可以省略后缀）。
+
+```csharp
+using System;
+
+// 1. 定义特性类（继承 Attribute）
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]   // 限制只能贴在类/方法上
+public class MyInfoAttribute : Attribute
+{
+    public string Author { get; }         // 构造参数
+    public string Version { get; set; }   // 命名参数（可选）
+
+    public MyInfoAttribute(string author)
+    {
+        Author = author;
+    }
+}
+
+// 2. 使用特性（MyInfoAttribute 可简写为 MyInfo）
+[MyInfo("张三", Version = "1.0")]
+public class Player
+{
+    [MyInfo("李四", Version = "2.0")]
+    public void Attack() { }
+}
+```
+
+**`AttributeUsage` 的常用限定：**
+
+| 参数 | 说明 |
+|------|------|
+| `AttributeTargets.Class/Method/Property/Field/...` | 特性可以贴在哪些地方 |
+| `AllowMultiple = true` | 同一个目标能否贴多个该特性 |
+| `Inherited = true` | 子类/重写方法是否继承该特性 |
+
+**位置参数 vs 命名参数：**
+
+特性括号里的参数分两种：
+
+```csharp
+public class InfoAttribute : Attribute
+{
+    // 位置参数：来自"构造函数"的参数（必填）
+    public string Name { get; }
+    public InfoAttribute(string name) => Name = name;
+
+    // 命名参数：来自 public 的"可读写"属性 / 字段（可选）
+    public int Version { get; set; }
+    public bool Enabled { get; set; }
+}
+
+[Info("模块A", Version = 2, Enabled = true)]
+//    ^^^^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^^
+//    位置参数        命名参数
+public class Module { }
+```
+
+| 参数类型 | 来源 | 是否必填 |
+|----------|------|----------|
+| **位置参数** | 特性的构造函数参数 | 必填（按顺序传） |
+| **命名参数** | 特性的 public 可读写属性 / 字段 | 选填（`名字 = 值`） |
+
+### 15.3 用反射读取特性
+
+特性存在元数据里，用反射读取（见第十四章反射）。
+
+```csharp
+using System.Reflection;
+
+Type t = typeof(Player);
+
+// 读取类上的特性
+MyInfoAttribute attr = t.GetCustomAttribute<MyInfoAttribute>();
+if (attr != null)
+{
+    Console.WriteLine(attr.Author);    // 张三
+    Console.WriteLine(attr.Version);   // 1.0
+}
+
+// 读取方法上的特性
+MethodInfo m = t.GetMethod("Attack");
+MyInfoAttribute mattr = m.GetCustomAttribute<MyInfoAttribute>();
+Console.WriteLine(mattr.Author);       // 李四
+
+// 读取所有特性
+var attrs = t.GetCustomAttributes();
+```
+
+> **为什么要用特性**：让框架/工具"读懂"你的代码意图。例如：标记哪些类需要序列化、哪些方法要参与测试、哪些字段要在编辑器里显示。这是 .NET 里"声明式编程"的基础（特性声明意图 + 反射读取执行）。
+
+**特性小结：**
+
+| 要点 | 说明 |
+|------|------|
+| 本质 | 一个继承 `Attribute` 的类 |
+| 作用 | 给编译器/框架提供元数据，不改变代码逻辑 |
+| 生命周期 | 编译后写入 dll 元数据，运行时可通过反射读取 |
+| 关联知识 | 反射（读取特性）、预处理指令（`Conditional` 配合 `#define`） |

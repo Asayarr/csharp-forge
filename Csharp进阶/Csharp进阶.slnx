@@ -8,6 +8,8 @@
   <Project Path="事件/事件.csproj" Id="03bbf75a-c706-4416-84f2-2191f45c7943" />
   <Project Path="匿名函数/匿名函数.csproj" Id="cb88db06-3808-40dc-9490-6080c1918d99" />
   <Project Path="协变逆变/协变逆变.csproj" Id="32113a51-e4fc-40e6-a015-f4e7b6f8c088" />
+  <Project Path="反射关键类Assembly和Activator/反射关键类Assembly和Activator.csproj" Id="e88f491b-dd73-4d95-8f4c-78245f49e988" />
+  <Project Path="反射概念和关键类Type/反射概念和关键类Type.csproj" Id="73b41f6b-d5be-4a97-ae5c-0d3b369f24ed" />
   <Project Path="多线程/多线程.csproj" Id="46315dde-b030-403b-a95a-e80c9d714399" />
   <Project Path="委托/委托.csproj" Id="fd3b0eb0-2b53-42cb-b171-e0f4119a3286" />
   <Project Path="常用泛型数据结构类LinkedList/常用泛型数据结构类LinkedList.csproj" Id="7c6aa803-fdeb-4e97-a6a6-efa3ad720d9b" />
@@ -16,6 +18,8 @@
   <Project Path="泛型/泛型.csproj" Id="becd129b-b2d8-4d91-ad35-ee25328d93d1" />
   <Project Path="泛型栈和队列/泛型栈和队列.csproj" Id="bec8b4e3-e420-4a6a-918e-0fcea9ddbead" />
   <Project Path="泛型约束/泛型约束.csproj" Id="c758628b-5b0a-42a2-b379-56a68c8af029" />
+  <Project Path="特性/特性.csproj" Id="d30b57ee-8e63-42bc-a410-4051a1eabb17" />
+  <Project Path="迭代器/迭代器.csproj" Id="87e808ad-94b6-491e-bb71-965fcb275ba1" />
   <Project Path="顺序存储和链式存储/顺序存储和链式存储.csproj" Id="f40722f1-0740-450f-aab0-c3204a4d24a5" />
   <Project Path="预处理指令/预处理指令.csproj" Id="23a88b02-e47e-48b2-bd8f-0624d7cd5334" />
 </Solution>
